@@ -56,7 +56,8 @@
         {"refId":"B","expr":"sum(rate(push_effective_deals_total[$__rate_interval]))","legendFormat":"有效成交 / 秒"},
         {"refId":"C","expr":"sum(rate(push_duplicates_total[$__rate_interval]))","legendFormat":"去重 / 秒"},
         {"refId":"D","expr":"sum(rate(push_generated_total{result=\"success\"}[$__rate_interval]))","legendFormat":"生成 / 秒"},
-        {"refId":"E","expr":"sum(rate(push_publish_total{result=\"success\"}[$__rate_interval]))","legendFormat":"确认 / 秒"}
+        {"refId":"E","expr":"sum(rate(push_publish_total{result=\"success\"}[$__rate_interval]))","legendFormat":"确认 / 秒"},
+        {"refId":"F","expr":"sum(rate(push_recovered_total[$__rate_interval]))","legendFormat":"接管读入 / 秒"}
       ]
     },
     {

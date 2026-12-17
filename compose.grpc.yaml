@@ -1,0 +1,142 @@
+name: trade-push-b
+
+x-middleware: &middleware
+  image: trade-push-grpc:local
+  build:
+    context: .
+    target: grpc
+    args:
+      GOPROXY: "${GO_MODULE_PROXY:-https://proxy.golang.org,direct}"
+  restart: unless-stopped
+  stop_grace_period: 45s
+  networks:
+    - kafka
+    - monitoring
+
+services:
+  ingest:
+    <<: *middleware
+    depends_on:
+      etcd:
+        condition: service_healthy
+    command:
+      - /usr/local/bin/trade-ingest-grpc
+      - -metrics-addr=:2112
+      - "-group-id=${KAFKA_GRPC_INGEST_GROUP_ID:-trade-push-ingest-b}"
+      - "-batch-wait=${INGEST_BATCH_WAIT:-500ms}"
+      - "-batch-size=${INGEST_BATCH_SIZE:-200}"
+      - "-reader-queue=${INGEST_READER_QUEUE:-100}"
+      - "-rpc-timeout=${GRPC_RPC_TIMEOUT:-4s}"
+      - "-rpc-concurrency=${GRPC_RPC_CONCURRENCY:-8}"
+      - "-namespace=${GRPC_NAMESPACE:-trade-push-b}"
+    environment:
+      KAFKA_BROKERS: "${KAFKA_BROKERS:?请填写 Kafka Broker 地址}"
+      KAFKA_UPSTREAM_TOPIC: "${KAFKA_UPSTREAM_TOPIC:?请填写上游成交 Topic}"
+
+  aggregate:
+    <<: *middleware
+    depends_on:
+      etcd:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command:
+      - /usr/local/bin/trade-aggregate-grpc
+      - -metrics-addr=:2112
+      - "-aggregate=${AGGREGATE_ENABLED:-true}"
+      - "-window=${AGGREGATE_WINDOW:-5s}"
+      - "-input-capacity=${AGGREGATE_INPUT_CAPACITY:-100}"
+      - "-window-queue=${AGGREGATE_WINDOW_QUEUE:-2}"
+      - "-receive-queue=${GRPC_RECEIVE_QUEUE:-16}"
+      - "-namespace=${GRPC_NAMESPACE:-trade-push-b}"
+    environment:
+      KAFKA_BROKERS: "${KAFKA_BROKERS:?请填写 Kafka Broker 地址}"
+      KAFKA_REMINDER_TOPIC: "${KAFKA_REMINDER_TOPIC:?请填写提醒结果 Topic}"
+
+  etcd:
+    image: gcr.io/etcd-development/etcd:v3.6.18
+    restart: unless-stopped
+    command:
+      - /usr/local/bin/etcd
+      - --name=etcd
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://etcd:2380
+      - --initial-cluster=etcd=http://etcd:2380
+      - --initial-cluster-token=trade-push-b
+    healthcheck:
+      test: [CMD, /usr/local/bin/etcdctl, endpoint, health]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    volumes:
+      - etcd-data:/etcd-data
+    networks:
+      - monitoring
+
+  redis:
+    image: redis:8.10.3-alpine
+    restart: unless-stopped
+    command: [redis-server, --appendonly, "yes"]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    volumes:
+      - redis-data:/data
+    networks:
+      - monitoring
+
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.13.7
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    networks:
+      - monitoring
+
+  kafka-exporter:
+    profiles: [monitoring]
+    image: danielqsj/kafka-exporter:v1.12.0
+    restart: unless-stopped
+    command:
+      - "--kafka.server=${KAFKA_EXPORTER_BROKER:-${KAFKA_BROKERS}}"
+      - "--kafka.version=${KAFKA_EXPORTER_VERSION:-4.1.0}"
+      - "--group.filter=^${KAFKA_GRPC_INGEST_GROUP_ID:-trade-push-ingest-b}$$"
+      - "--topic.filter=^${KAFKA_UPSTREAM_TOPIC}$$"
+    networks:
+      - kafka
+      - monitoring
+
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:13.4.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:-admin}"
+    ports:
+      - "127.0.0.1:${GRPC_GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning/datasources/prometheus.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./monitoring/grafana/provisioning/dashboards/trade-push.yml:/etc/grafana/provisioning/dashboards/trade-push.yml:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    networks:
+      - monitoring
+
+networks:
+  kafka:
+    external: true
+    name: "${KAFKA_DOCKER_NETWORK:?请填写已有 Kafka 所在的 Docker 网络名}"
+  monitoring:
+
+volumes:
+  etcd-data:
+  redis-data:
+  prometheus-data:
+  grafana-data:

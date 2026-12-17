@@ -1,4 +1,4 @@
-FROM golang:1.25-bookworm AS build
+FROM golang:1.25-bookworm AS source
 
 WORKDIR /src
 ARG GOPROXY=https://proxy.golang.org,direct
@@ -8,6 +8,18 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
+
+FROM source AS grpc-build
+RUN mkdir -p /out \
+    && go build -mod=readonly -trimpath -o /out/trade-ingest-grpc ./cmd/ingest-grpc \
+    && go build -mod=readonly -trimpath -o /out/trade-aggregate-grpc ./cmd/aggregate-grpc
+
+FROM scratch AS grpc
+COPY --from=grpc-build /out/trade-ingest-grpc /usr/local/bin/trade-ingest-grpc
+COPY --from=grpc-build /out/trade-aggregate-grpc /usr/local/bin/trade-aggregate-grpc
+USER 65532:65532
+
+FROM source AS build
 RUN mkdir -p /out \
     && go build -mod=readonly -trimpath -o /out/trade-ingest ./cmd/ingest \
     && go build -mod=readonly -trimpath -o /out/trade-aggregate ./cmd/aggregate

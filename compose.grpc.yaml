@@ -9,13 +9,14 @@ x-middleware: &middleware
       GOPROXY: "${GO_MODULE_PROXY:-https://proxy.golang.org,direct}"
   restart: unless-stopped
   stop_grace_period: 45s
-  networks:
-    - kafka
-    - monitoring
 
 services:
   ingest:
     <<: *middleware
+    networks:
+      kafka:
+      monitoring:
+        aliases: [trade-ingest-metrics]
     depends_on:
       etcd:
         condition: service_healthy
@@ -35,6 +36,10 @@ services:
 
   aggregate:
     <<: *middleware
+    networks:
+      kafka:
+      monitoring:
+        aliases: [trade-aggregate-metrics]
     depends_on:
       etcd:
         condition: service_healthy
@@ -99,6 +104,7 @@ services:
       - prometheus-data:/prometheus
     networks:
       - monitoring
+      - kafka
 
   kafka-exporter:
     profiles: [monitoring]
@@ -107,11 +113,12 @@ services:
     command:
       - "--kafka.server=${KAFKA_EXPORTER_BROKER:-${KAFKA_BROKERS}}"
       - "--kafka.version=${KAFKA_EXPORTER_VERSION:-4.1.0}"
-      - "--group.filter=^${KAFKA_GRPC_INGEST_GROUP_ID:-trade-push-ingest-b}$$"
-      - "--topic.filter=^${KAFKA_UPSTREAM_TOPIC}$$"
+      - "--group.filter=^(${KAFKA_GRPC_INGEST_GROUP_ID:-trade-push-ingest-b}|${KAFKA_DISPLAY_GROUP_ID:-trade-push-display})$$"
+      - "--topic.filter=^(${KAFKA_UPSTREAM_TOPIC}|${KAFKA_REMINDER_TOPIC})$$"
     networks:
-      - kafka
-      - monitoring
+      kafka:
+      monitoring:
+        aliases: [trade-kafka-metrics]
 
   grafana:
     profiles: [monitoring]

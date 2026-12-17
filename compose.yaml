@@ -8,13 +8,14 @@ x-middleware: &middleware
       GOPROXY: "${GO_MODULE_PROXY:-https://proxy.golang.org,direct}"
   restart: unless-stopped
   stop_grace_period: 45s
-  networks:
-    - kafka
-    - monitoring
 
 services:
   ingest:
     <<: *middleware
+    networks:
+      kafka:
+      monitoring:
+        aliases: [trade-ingest-metrics]
     command:
       - /usr/local/bin/trade-ingest
       - -transport=kafka
@@ -30,6 +31,10 @@ services:
 
   aggregate:
     <<: *middleware
+    networks:
+      kafka:
+      monitoring:
+        aliases: [trade-aggregate-metrics]
     command:
       - /usr/local/bin/trade-aggregate
       - -transport=kafka
@@ -54,6 +59,7 @@ services:
       - prometheus-data:/prometheus
     networks:
       - monitoring
+      - kafka
 
   kafka-exporter:
     profiles: [monitoring]
@@ -62,11 +68,12 @@ services:
     command:
       - "--kafka.server=${KAFKA_EXPORTER_BROKER:-${KAFKA_BROKERS}}"
       - "--kafka.version=${KAFKA_EXPORTER_VERSION:-4.1.0}"
-      - "--group.filter=^(${KAFKA_INGEST_GROUP_ID:-trade-push-ingest}|${KAFKA_AGGREGATE_GROUP_ID:-trade-push-aggregate})$$"
-      - "--topic.filter=^(${KAFKA_UPSTREAM_TOPIC}|${KAFKA_INTERNAL_TOPIC})$$"
+      - "--group.filter=^(${KAFKA_INGEST_GROUP_ID:-trade-push-ingest}|${KAFKA_AGGREGATE_GROUP_ID:-trade-push-aggregate}|${KAFKA_DISPLAY_GROUP_ID:-trade-push-display})$$"
+      - "--topic.filter=^(${KAFKA_UPSTREAM_TOPIC}|${KAFKA_INTERNAL_TOPIC}|${KAFKA_REMINDER_TOPIC})$$"
     networks:
-      - kafka
-      - monitoring
+      kafka:
+      monitoring:
+        aliases: [trade-kafka-metrics]
 
   grafana:
     profiles: [monitoring]

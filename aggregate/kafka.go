@@ -27,7 +27,7 @@ func WriteReminders(ctx context.Context, writer *kafkautil.RetryWriter, records 
 		messages = append(messages, kafka.Message{
 			Key:        []byte(key.BusiDate + ":" + key.EntrustNo),
 			Value:      value,
-			Headers:    kafkautil.IngestTimeHeaders(reminder.IngestedAt),
+			Headers:    append(kafkautil.IngestTimeHeaders(reminder.IngestedAt), kafkautil.GenerateTimeHeaders(reminder.GeneratedAt)...),
 			WriterData: reminder.Backups,
 		})
 	}

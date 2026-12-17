@@ -19,6 +19,14 @@ COPY --from=grpc-build /out/trade-ingest-grpc /usr/local/bin/trade-ingest-grpc
 COPY --from=grpc-build /out/trade-aggregate-grpc /usr/local/bin/trade-aggregate-grpc
 USER 65532:65532
 
+FROM source AS display-build
+RUN mkdir -p /out \
+    && go build -mod=readonly -trimpath -o /out/trade-display ./cmd/display
+
+FROM scratch AS display
+COPY --from=display-build /out/trade-display /usr/local/bin/trade-display
+USER 65532:65532
+
 FROM source AS build
 RUN mkdir -p /out \
     && go build -mod=readonly -trimpath -o /out/trade-ingest ./cmd/ingest \

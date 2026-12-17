@@ -12,9 +12,10 @@ import (
 
 // Reminder 保存待发布的提醒正文及该组最早接入时间。
 type Reminder struct {
-	Body       string
-	IngestedAt time.Time
-	Backups    []protocol.Backup
+	Body        string
+	IngestedAt  time.Time
+	GeneratedAt time.Time
+	Backups     []protocol.Backup
 }
 
 // PublishBatch 处理一批提醒。records 保留这批成交的原始投递位置。
@@ -70,12 +71,11 @@ func buildBatchReminders(records []protocol.Record, metrics *monitor.Aggregate) 
 			metrics.Generated.WithLabelValues("error").Add(float64(len(groups)))
 			return nil, err
 		}
-		reminders[key] = Reminder{Body: body, IngestedAt: group.ingestedAt, Backups: group.backups}
+		reminders[key] = Reminder{Body: body, IngestedAt: group.ingestedAt, GeneratedAt: time.Now(), Backups: group.backups}
 		effective += len(group.deals)
 	}
-	now := time.Now()
 	for _, reminder := range reminders {
-		metrics.ObserveGenerate(reminder.IngestedAt, now)
+		metrics.ObserveGenerate(reminder.IngestedAt, reminder.GeneratedAt)
 	}
 	metrics.EffectiveDeals.Add(float64(effective))
 	metrics.Duplicates.Add(float64(len(records) - effective))

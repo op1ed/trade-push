@@ -1,0 +1,54 @@
+name: trade-push-display
+
+services:
+  display:
+    image: trade-push-display:local
+    build:
+      context: .
+      target: display
+      args:
+        GOPROXY: "${GO_MODULE_PROXY:-https://proxy.golang.org,direct}"
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command:
+      - /usr/local/bin/trade-display
+      - "-group-id=${KAFKA_DISPLAY_GROUP_ID:-trade-push-display}"
+    environment:
+      KAFKA_BROKERS: "${KAFKA_BROKERS:?请填写 Kafka Broker 地址}"
+      KAFKA_REMINDER_TOPIC: "${KAFKA_REMINDER_TOPIC:?请填写提醒结果 Topic}"
+      DISPLAY_MYSQL_PASSWORD: "${DISPLAY_MYSQL_PASSWORD:?请在 .env 配置展示服务 MySQL 密码}"
+    ports:
+      - "127.0.0.1:${DISPLAY_PORT:-8080}:8080"
+    networks:
+      kafka:
+        aliases: [trade-display]
+      database:
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: trade_push
+      MYSQL_USER: trade_display
+      MYSQL_PASSWORD: "${DISPLAY_MYSQL_PASSWORD:?请在 .env 配置展示服务 MySQL 密码}"
+    healthcheck:
+      test: [CMD, mysqladmin, ping, --host=127.0.0.1, --silent]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - display-data:/var/lib/mysql
+    networks:
+      - database
+
+networks:
+  kafka:
+    external: true
+    name: "${KAFKA_DOCKER_NETWORK:?请填写已有 Kafka 所在的 Docker 网络名}"
+  database:
+
+volumes:
+  display-data:

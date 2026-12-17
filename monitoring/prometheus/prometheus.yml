@@ -8,18 +8,22 @@ rule_files:
 scrape_configs:
   - job_name: trade-ingest
     dns_sd_configs:
-      - names: [ingest]
+      - names: [trade-ingest-metrics]
         type: A
         port: 2112
         refresh_interval: 15s
 
   - job_name: trade-aggregate
     dns_sd_configs:
-      - names: [aggregate]
+      - names: [trade-aggregate-metrics]
         type: A
         port: 2112
         refresh_interval: 15s
 
   - job_name: kafka-exporter
     static_configs:
-      - targets: [kafka-exporter:9308]
+      - targets: [trade-kafka-metrics:9308]
+
+  - job_name: trade-display
+    static_configs:
+      - targets: [trade-display:8080]

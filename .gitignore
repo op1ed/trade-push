@@ -1,0 +1,28 @@
+# IDE 配置
+.idea/
+.vscode/
+
+# 编译产物
+bin/
+dist/
+*.exe
+*.test
+*.out
+
+# 日志文件
+*.log
+logs/
+
+# 临时文件
+tmp/
+temp/
+
+# 敏感信息
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 本地运行数据
+data/

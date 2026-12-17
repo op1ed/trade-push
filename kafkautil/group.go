@@ -4,8 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"time"
 
 	"github.com/segmentio/kafka-go"
+)
+
+const (
+	commitAttempts   = 3
+	commitRetryDelay = 200 * time.Millisecond
 )
 
 // PartitionHandler 处理一个分区。失去分区归属时 ctx 会结束。
@@ -79,22 +86,48 @@ func runPartition(
 	}
 
 	commit := func(nextOffset int64) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		err := generation.CommitOffsets(map[string]map[int]int64{
-			topic: {partition.ID: nextOffset},
-		})
-		if errors.Is(err, kafka.RebalanceInProgress) ||
-			errors.Is(err, kafka.IllegalGeneration) ||
-			errors.Is(err, kafka.UnknownMemberId) {
-			return kafka.ErrGenerationEnded
-		}
-		if err != nil {
-			return fmt.Errorf("提交 Offset %d: %w", nextOffset, err)
-		}
-		return nil
+		return commitOffset(ctx, generation, topic, partition.ID, nextOffset)
 	}
 
 	return handle(ctx, reader, commit)
+}
+
+func commitOffset(ctx context.Context, generation *kafka.Generation, topic string, partition int, nextOffset int64) error {
+	offsets := map[string]map[int]int64{topic: {partition: nextOffset}}
+	for attempt := 1; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		err := generation.CommitOffsets(offsets)
+		if err == nil {
+			return nil
+		}
+		if errors.Is(err, kafka.RebalanceInProgress) ||
+			errors.Is(err, kafka.IllegalGeneration) ||
+			errors.Is(err, kafka.UnknownMemberId) ||
+			errors.Is(err, kafka.NotCoordinatorForGroup) {
+			return kafka.ErrGenerationEnded
+		}
+		if attempt == commitAttempts || !retryableCommitError(err) {
+			return fmt.Errorf("提交 Offset %d 失败（尝试 %d 次）: %w", nextOffset, attempt, err)
+		}
+
+		timer := time.NewTimer(commitRetryDelay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func retryableCommitError(err error) bool {
+	var brokerErr kafka.Error
+	if errors.As(err, &brokerErr) {
+		return brokerErr.Temporary()
+	}
+	var networkErr net.Error
+	return errors.As(err, &networkErr) && networkErr.Timeout()
 }

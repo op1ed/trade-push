@@ -26,7 +26,7 @@ const summaryReminder = `【成交汇总提醒】您尾号%s的账号成交提�
 成交均价：%s
 成交时间：%s～%s`
 
-// BuildReminder 为 GroupDeals 返回的一组成交生成一条提醒正文。
+// BuildReminder 为同一委托在一个窗口内的成交生成一条提醒正文。
 func BuildReminder(deals []*protocol.DealMsgEvent) (string, error) {
 	summary, err := SummarizeDeals(deals)
 	if err != nil {

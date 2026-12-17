@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/segmentio/kafka-go"
 
 	"trade-push/kafkautil"
@@ -25,6 +26,7 @@ func Run(
 	batchWait time.Duration,
 	batchSize int,
 	queueCapacity int,
+	received prometheus.Counter,
 	handoff Handoff,
 ) error {
 	if batchWait <= 0 {
@@ -38,7 +40,7 @@ func Run(
 	}
 
 	return kafkautil.RunGroup(ctx, config, queueCapacity, func(ctx context.Context, reader *kafka.Reader, commit func(int64) error) error {
-		return consumePartition(ctx, reader, batchWait, batchSize, handoff, commit)
+		return consumePartition(ctx, reader, batchWait, batchSize, received, handoff, commit)
 	})
 }
 
@@ -47,11 +49,12 @@ func consumePartition(
 	reader *kafka.Reader,
 	batchWait time.Duration,
 	batchSize int,
+	received prometheus.Counter,
 	handoff Handoff,
 	commit func(nextOffset int64) error,
 ) error {
 	for {
-		batch, err := readBatch(ctx, reader, batchWait, batchSize)
+		batch, err := readBatch(ctx, reader, batchWait, batchSize, received)
 		if err != nil {
 			return fmt.Errorf("读取消息: %w", err)
 		}

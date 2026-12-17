@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/segmentio/kafka-go"
+
+	"trade-push/monitor"
 )
 
 func main() {
@@ -31,6 +33,7 @@ func run(args []string) error {
 	batchWait := flags.Duration("batch-wait", 500*time.Millisecond, "每批从首条消息开始的最长等待时间")
 	batchSize := flags.Int("batch-size", 200, "每批最多交接的记录条数")
 	readerQueue := flags.Int("reader-queue", 100, "每个分区 Reader 的预读条数")
+	metricsAddr := flags.String("metrics-addr", "", "指标监听地址，例如 :2112")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -66,7 +69,13 @@ func run(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	err := runKafkaIngest(ctx, group, *batchWait, *batchSize, *readerQueue, *outputTopic)
+	registry := monitor.NewRegistry()
+	stopMetrics, err := monitor.Start(*metricsAddr, registry)
+	if err != nil {
+		return err
+	}
+	defer stopMetrics()
+	err = runKafkaIngest(ctx, group, *batchWait, *batchSize, *readerQueue, *outputTopic, registry)
 	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
 		return nil
 	}

@@ -1,0 +1,30 @@
+groups:
+  - name: trade-push
+    rules:
+      - alert: TradeIngestUnavailable
+        expr: absent(up{job="trade-ingest"} == 1)
+        for: 1m
+        annotations:
+          summary: 接入服务指标连续 1 分钟无法采集
+
+      - alert: TradeAggregateUnavailable
+        expr: absent(up{job="trade-aggregate"} == 1)
+        for: 1m
+        annotations:
+          summary: 聚合服务指标连续 1 分钟无法采集
+
+      - alert: KafkaExporterUnavailable
+        expr: absent(up{job="kafka-exporter"} == 1)
+        for: 1m
+        annotations:
+          summary: Kafka Exporter 指标连续 1 分钟无法采集
+
+      - alert: TradeDeliveryAbandoned
+        expr: sum by (stage) (increase(push_delivery_abandoned_total{reason=~"retry_full|retry_failed"}[5m])) > 0
+        annotations:
+          summary: 最近 5 分钟有消息因重试队列满或重试失败而结束跟踪
+
+      - alert: TradeReminderGenerationFailed
+        expr: sum(increase(push_generation_failed_batches_total[5m])) > 0
+        annotations:
+          summary: 最近 5 分钟有批次分组或生成提醒失败

@@ -20,7 +20,7 @@ type Summary struct {
 	LastBusiTime  string          // HHmmss
 }
 
-// SummarizeDeals 计算 GroupDeals 返回的某一组成交。
+// SummarizeDeals 计算同一委托在一个窗口内的成交汇总。
 func SummarizeDeals(deals []*protocol.DealMsgEvent) (Summary, error) {
 	if len(deals) == 0 {
 		return Summary{}, errors.New("成交分组为空")

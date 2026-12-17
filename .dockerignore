@@ -11,6 +11,7 @@ logs/
 tmp/
 temp/
 data/
+monitoring/
 *.exe
 *.test
 *.out

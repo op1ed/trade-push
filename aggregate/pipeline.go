@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"trade-push/monitor"
 	"trade-push/protocol"
 )
 
@@ -25,6 +26,7 @@ func RunPipeline(
 	config PipelineConfig,
 	read func(ctx context.Context, input chan<- protocol.Record) error,
 	publish PublishBatch,
+	metrics *monitor.Aggregate,
 ) error {
 	if config.InputCapacity < 0 || config.WindowQueueCapacity < 0 {
 		return errors.New("通道容量不能为负数")
@@ -42,6 +44,8 @@ func RunPipeline(
 
 	input := make(chan protocol.Record, config.InputCapacity)
 	queue := make(chan []protocol.Record, config.WindowQueueCapacity)
+	untrack := metrics.TrackWindowQueue(queue)
+	defer untrack()
 	runCtx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 
@@ -54,12 +58,12 @@ func RunPipeline(
 	})
 	workers.Go(func() {
 		defer close(queue)
-		if err := receiver.Run(runCtx, input, queue); err != nil {
+		if err := receiver.Run(runCtx, input, queue, metrics); err != nil {
 			stop(err)
 		}
 	})
 
-	if err := RunSender(runCtx, queue, publish); err != nil {
+	if err := RunSender(runCtx, queue, publish, metrics); err != nil {
 		stop(err)
 	}
 	workers.Wait()

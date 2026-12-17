@@ -15,6 +15,7 @@ import (
 	"github.com/segmentio/kafka-go"
 
 	"trade-push/aggregate"
+	"trade-push/monitor"
 )
 
 func main() {
@@ -35,6 +36,7 @@ func run(args []string) error {
 	enabled := flags.Bool("aggregate", true, "开启窗口聚合")
 	inputCapacity := flags.Int("input-capacity", 100, "每个分区输入通道的容量")
 	windowQueue := flags.Int("window-queue", 2, "每个分区待发送队列的批次容量")
+	metricsAddr := flags.String("metrics-addr", "", "指标监听地址，例如 :2112")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -77,7 +79,13 @@ func run(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	err := runKafkaAggregate(ctx, group, *readerQueue, pipeline, *outputTopic)
+	registry := monitor.NewRegistry()
+	stopMetrics, err := monitor.Start(*metricsAddr, registry)
+	if err != nil {
+		return err
+	}
+	defer stopMetrics()
+	err = runKafkaAggregate(ctx, group, *readerQueue, pipeline, *outputTopic, registry)
 	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
 		return nil
 	}

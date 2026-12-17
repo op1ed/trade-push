@@ -1,0 +1,196 @@
+{
+  "uid": "trade-push",
+  "title": "成交推送中台",
+  "schemaVersion": 42,
+  "timezone": "browser",
+  "editable": false,
+  "refresh": "15s",
+  "time": {"from":"now-1h","to":"now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "采集正常的实例",
+      "type": "stat",
+      "gridPos": {"x":0,"y":0,"w":12,"h":5},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "options": {"colorMode":"value","graphMode":"none","reduceOptions":{"calcs":["lastNotNull"]}},
+      "fieldConfig": {"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"red","value":null},{"color":"green","value":1}]}},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"sum(up{job=\"trade-ingest\"}) or vector(0)","legendFormat":"接入","instant":true,"range":false},
+        {"refId":"B","expr":"sum(up{job=\"trade-aggregate\"}) or vector(0)","legendFormat":"聚合","instant":true,"range":false},
+        {"refId":"C","expr":"sum(up{job=\"kafka-exporter\"}) or vector(0)","legendFormat":"Kafka Exporter","instant":true,"range":false}
+      ]
+    },
+    {
+      "id": 2,
+      "title": "当前告警",
+      "type": "table",
+      "gridPos": {"x":12,"y":0,"w":12,"h":5},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "transformations": [{"id":"organize","options":{"excludeByName":{"Time":true,"Value":true,"__name__":true},"renameByName":{"alertname":"告警","alertstate":"状态","stage":"阶段"}}}],
+      "targets": [
+        {"refId":"A","expr":"ALERTS","format":"table","instant":true,"range":false}
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Kafka 消费组积压",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":5,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "description": "按消费组和 Topic 统计 Kafka 中已能计算 Lag 的分区。",
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"sum by (consumergroup, topic) (kafka_consumergroup_lag{job=\"kafka-exporter\"} >= 0)","legendFormat":"{{consumergroup}} / {{topic}}"}
+      ]
+    },
+    {
+      "id": 4,
+      "title": "业务吞吐量",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":5,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"sum(rate(push_received_total[$__rate_interval]))","legendFormat":"接入 / 秒"},
+        {"refId":"B","expr":"sum(rate(push_effective_deals_total[$__rate_interval]))","legendFormat":"有效成交 / 秒"},
+        {"refId":"C","expr":"sum(rate(push_duplicates_total[$__rate_interval]))","legendFormat":"去重 / 秒"},
+        {"refId":"D","expr":"sum(rate(push_generated_total{result=\"success\"}[$__rate_interval]))","legendFormat":"生成 / 秒"},
+        {"refId":"E","expr":"sum(rate(push_publish_total{result=\"success\"}[$__rate_interval]))","legendFormat":"确认 / 秒"}
+      ]
+    },
+    {
+      "id": 5,
+      "title": "成功批次压缩率",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":13,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "description": "仅统计整批成功生成提醒的成交，按 1 − 生成提醒数 / 去重后有效成交数计算。",
+      "fieldConfig": {"defaults":{"unit":"percentunit","min":0},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"1 - sum(rate(push_generated_total{result=\"success\"}[$__rate_interval])) / (sum(rate(push_effective_deals_total[$__rate_interval])) > 0)","legendFormat":"压缩率"}
+      ]
+    },
+    {
+      "id": 6,
+      "title": "窗口和待发送状态",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":13,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"sum(push_active_windows)","legendFormat":"活动窗口"},
+        {"refId":"B","expr":"sum(push_window_queue_depth)","legendFormat":"队列内批次"},
+        {"refId":"C","expr":"sum(push_unconfirmed_reminders)","legendFormat":"未确认提醒"},
+        {"refId":"D","expr":"sum(increase(push_sealed_windows_total[5m]))","legendFormat":"最近 5 分钟封窗"}
+      ]
+    },
+    {
+      "id": 7,
+      "title": "内部 Kafka 分发结果 / 秒",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":21,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"sum by (attempt, result) (rate(push_dispatch_total[$__rate_interval]))","legendFormat":"{{attempt}} / {{result}}"}
+      ]
+    },
+    {
+      "id": 8,
+      "title": "提醒发布结果 / 秒",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":21,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"sum by (attempt, result) (rate(push_publish_total[$__rate_interval]))","legendFormat":"{{attempt}} / {{result}}"}
+      ]
+    },
+    {
+      "id": 9,
+      "title": "重试队列",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":29,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"sum by (stage) (push_retry_depth)","legendFormat":"{{stage}} / 排队批次"},
+        {"refId":"B","expr":"sum by (stage) (push_retry_capacity)","legendFormat":"{{stage}} / 容量"}
+      ]
+    },
+    {
+      "id": 10,
+      "title": "近 5 分钟失败量",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":29,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"sum by (stage) (increase(push_retry_rejected_total[5m]))","legendFormat":"{{stage}} / 队列拒绝"},
+        {"refId":"B","expr":"sum by (stage, reason) (increase(push_delivery_abandoned_total{reason!=\"retry_full\"}[5m]))","legendFormat":"{{stage}} / {{reason}}"},
+        {"refId":"C","expr":"sum(increase(push_generation_failed_batches_total[5m]))","legendFormat":"生成失败批次"}
+      ]
+    },
+    {
+      "id": 11,
+      "title": "接入到提醒生成",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":37,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"s","min":0},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"histogram_quantile(0.5, sum by (le) (rate(push_generate_seconds_bucket[$__rate_interval])))","legendFormat":"P50"},
+        {"refId":"B","expr":"histogram_quantile(0.95, sum by (le) (rate(push_generate_seconds_bucket[$__rate_interval])))","legendFormat":"P95"},
+        {"refId":"C","expr":"histogram_quantile(0.99, sum by (le) (rate(push_generate_seconds_bucket[$__rate_interval])))","legendFormat":"P99"}
+      ]
+    },
+    {
+      "id": 12,
+      "title": "接入到 Kafka 确认",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":37,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"s","min":0},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"histogram_quantile(0.5, sum by (le) (rate(push_publish_seconds_bucket[$__rate_interval])))","legendFormat":"P50"},
+        {"refId":"B","expr":"histogram_quantile(0.95, sum by (le) (rate(push_publish_seconds_bucket[$__rate_interval])))","legendFormat":"P95"},
+        {"refId":"C","expr":"histogram_quantile(0.99, sum by (le) (rate(push_publish_seconds_bucket[$__rate_interval])))","legendFormat":"P99"}
+      ]
+    },
+    {
+      "id": 13,
+      "title": "近 5 分钟延迟样本数",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":45,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"sum(increase(push_generate_seconds_count[5m]))","legendFormat":"提醒生成"},
+        {"refId":"B","expr":"sum(increase(push_publish_seconds_count[5m]))","legendFormat":"Kafka 确认"}
+      ]
+    },
+    {
+      "id": 14,
+      "title": "服务内存",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":45,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"bytes","min":0},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"sum by (job) (process_resident_memory_bytes{job=~\"trade-ingest|trade-aggregate\"})","legendFormat":"{{job}}"}
+      ]
+    },
+    {
+      "id": 15,
+      "title": "服务 CPU 核数",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":53,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trade-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [
+        {"refId":"A","expr":"sum by (job) (rate(process_cpu_seconds_total{job=~\"trade-ingest|trade-aggregate\"}[$__rate_interval]))","legendFormat":"{{job}}"}
+      ]
+    }
+  ]
+}

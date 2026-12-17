@@ -35,6 +35,7 @@ func ReadPartition(ctx context.Context, reader *kafka.Reader, output chan<- prot
 		}
 
 		record := protocol.NewRecord(message.Topic, message.Partition, message.Offset, message.Value)
+		record.IngestedAt = readIngestTime(message.Headers)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()

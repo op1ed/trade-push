@@ -10,6 +10,7 @@ x-middleware: &middleware
   stop_grace_period: 45s
   networks:
     - kafka
+    - monitoring
 
 services:
   ingest:
@@ -17,6 +18,7 @@ services:
     command:
       - /usr/local/bin/trade-ingest
       - -transport=kafka
+      - -metrics-addr=:2112
       - "-batch-wait=${INGEST_BATCH_WAIT:-500ms}"
       - "-batch-size=${INGEST_BATCH_SIZE:-200}"
       - "-reader-queue=${INGEST_READER_QUEUE:-100}"
@@ -31,6 +33,7 @@ services:
     command:
       - /usr/local/bin/trade-aggregate
       - -transport=kafka
+      - -metrics-addr=:2112
       - "-aggregate=${AGGREGATE_ENABLED:-true}"
       - "-window=${AGGREGATE_WINDOW:-5s}"
       - "-reader-queue=${AGGREGATE_READER_QUEUE:-100}"
@@ -42,7 +45,51 @@ services:
       KAFKA_REMINDER_TOPIC: "${KAFKA_REMINDER_TOPIC:?请填写提醒结果 Topic}"
       KAFKA_AGGREGATE_GROUP_ID: "${KAFKA_AGGREGATE_GROUP_ID:-trade-push-aggregate}"
 
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.13.7
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    networks:
+      - monitoring
+
+  kafka-exporter:
+    profiles: [monitoring]
+    image: danielqsj/kafka-exporter:v1.12.0
+    restart: unless-stopped
+    command:
+      - "--kafka.server=${KAFKA_EXPORTER_BROKER:-${KAFKA_BROKERS}}"
+      - "--kafka.version=${KAFKA_EXPORTER_VERSION:-4.1.0}"
+      - "--group.filter=^(${KAFKA_INGEST_GROUP_ID:-trade-push-ingest}|${KAFKA_AGGREGATE_GROUP_ID:-trade-push-aggregate})$$"
+      - "--topic.filter=^(${KAFKA_UPSTREAM_TOPIC}|${KAFKA_INTERNAL_TOPIC})$$"
+    networks:
+      - kafka
+      - monitoring
+
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:13.4.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:-admin}"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning/datasources/prometheus.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./monitoring/grafana/provisioning/dashboards/trade-push.yml:/etc/grafana/provisioning/dashboards/trade-push.yml:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    networks:
+      - monitoring
+
 networks:
   kafka:
     external: true
     name: "${KAFKA_DOCKER_NETWORK:?请填写已有 Kafka 所在的 Docker 网络名}"
+  monitoring:
+
+volumes:
+  prometheus-data:
+  grafana-data:

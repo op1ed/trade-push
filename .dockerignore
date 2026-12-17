@@ -1,0 +1,17 @@
+.git
+.idea
+.vscode
+.env
+.env.*
+*.pem
+*.key
+bin/
+dist/
+logs/
+tmp/
+temp/
+data/
+*.exe
+*.test
+*.out
+*.log

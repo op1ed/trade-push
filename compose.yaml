@@ -1,0 +1,48 @@
+name: trade-push-a
+
+x-middleware: &middleware
+  image: trade-push:local
+  build:
+    context: .
+    args:
+      GOPROXY: "${GO_MODULE_PROXY:-https://proxy.golang.org,direct}"
+  restart: unless-stopped
+  stop_grace_period: 45s
+  networks:
+    - kafka
+
+services:
+  ingest:
+    <<: *middleware
+    command:
+      - /usr/local/bin/trade-ingest
+      - -transport=kafka
+      - "-batch-wait=${INGEST_BATCH_WAIT:-500ms}"
+      - "-batch-size=${INGEST_BATCH_SIZE:-200}"
+      - "-reader-queue=${INGEST_READER_QUEUE:-100}"
+    environment:
+      KAFKA_BROKERS: "${KAFKA_BROKERS:?请填写 Kafka Broker 地址}"
+      KAFKA_UPSTREAM_TOPIC: "${KAFKA_UPSTREAM_TOPIC:?请填写上游成交 Topic}"
+      KAFKA_INTERNAL_TOPIC: "${KAFKA_INTERNAL_TOPIC:?请填写内部成交 Topic}"
+      KAFKA_INGEST_GROUP_ID: "${KAFKA_INGEST_GROUP_ID:-trade-push-ingest}"
+
+  aggregate:
+    <<: *middleware
+    command:
+      - /usr/local/bin/trade-aggregate
+      - -transport=kafka
+      - "-aggregate=${AGGREGATE_ENABLED:-true}"
+      - "-window=${AGGREGATE_WINDOW:-5s}"
+      - "-reader-queue=${AGGREGATE_READER_QUEUE:-100}"
+      - "-input-capacity=${AGGREGATE_INPUT_CAPACITY:-100}"
+      - "-window-queue=${AGGREGATE_WINDOW_QUEUE:-2}"
+    environment:
+      KAFKA_BROKERS: "${KAFKA_BROKERS:?请填写 Kafka Broker 地址}"
+      KAFKA_INTERNAL_TOPIC: "${KAFKA_INTERNAL_TOPIC:?请填写内部成交 Topic}"
+      KAFKA_REMINDER_TOPIC: "${KAFKA_REMINDER_TOPIC:?请填写提醒结果 Topic}"
+      KAFKA_AGGREGATE_GROUP_ID: "${KAFKA_AGGREGATE_GROUP_ID:-trade-push-aggregate}"
+
+networks:
+  kafka:
+    external: true
+    name: "${KAFKA_DOCKER_NETWORK:?请填写已有 Kafka 所在的 Docker 网络名}"

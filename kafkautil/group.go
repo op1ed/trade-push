@@ -76,7 +76,6 @@ func runPartition(
 		Dialer:        config.Dialer,
 		Topic:         topic,
 		Partition:     partition.ID,
-		MinBytes:      1,
 		QueueCapacity: queueCapacity,
 	})
 	defer reader.Close()

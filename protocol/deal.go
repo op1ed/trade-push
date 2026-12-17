@@ -37,3 +37,20 @@ func DecodeDeal(data []byte) (*DealMsgEvent, error) {
 	}
 	return deal, nil
 }
+
+// DealRouteKey 从原始成交中提取用于重分区的交易日和委托编号。
+func DealRouteKey(data []byte) ([]byte, error) {
+	var route struct {
+		BusiDate  string `json:"busi_date"`
+		EntrustNo string `json:"entrust_no"`
+	}
+	if err := json.Unmarshal(data, &route); err != nil {
+		return nil, err
+	}
+	if route.BusiDate == "" || route.EntrustNo == "" {
+		return nil, errors.New("缺少交易日或委托编号")
+	}
+
+	// 用两个独立的数组元素保留字段边界。
+	return json.Marshal([2]string{route.BusiDate, route.EntrustNo})
+}

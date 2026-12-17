@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/segmentio/kafka-go"
 
@@ -19,15 +18,7 @@ func runKafkaAggregate(
 	config aggregate.PipelineConfig,
 	outputTopic string,
 ) error {
-	writer := &kafka.Writer{
-		Addr:         kafka.TCP(group.Brokers...),
-		Topic:        outputTopic,
-		Balancer:     &kafka.Hash{},
-		BatchTimeout: 10 * time.Millisecond,
-		MaxAttempts:  3,
-		RequiredAcks: kafka.RequireAll,
-		Async:        false,
-	}
+	writer := kafkautil.NewSyncWriter(group.Brokers, outputTopic)
 	defer writer.Close()
 
 	handle := func(partitionCtx context.Context, reader *kafka.Reader, commit func(int64) error) error {

@@ -1,0 +1,20 @@
+name: trade-push-mock
+
+services:
+  mock:
+    image: trade-push-mock:local
+    build:
+      context: .
+      target: mock
+      args:
+        GOPROXY: "${GO_MODULE_PROXY:-https://proxy.golang.org,direct}"
+    environment:
+      KAFKA_BROKERS: "${KAFKA_BROKERS:?请填写 Kafka Broker 地址}"
+      KAFKA_UPSTREAM_TOPIC: "${KAFKA_UPSTREAM_TOPIC:?请填写上游成交 Topic}"
+    networks:
+      - kafka
+
+networks:
+  kafka:
+    external: true
+    name: "${KAFKA_DOCKER_NETWORK:?请填写已有 Kafka 所在的 Docker 网络名}"

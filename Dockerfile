@@ -27,6 +27,15 @@ FROM scratch AS display
 COPY --from=display-build /out/trade-display /usr/local/bin/trade-display
 USER 65532:65532
 
+FROM source AS mock-build
+RUN mkdir -p /out \
+    && go build -mod=readonly -trimpath -o /out/trade-mock ./cmd/mock
+
+FROM scratch AS mock
+COPY --from=mock-build /out/trade-mock /usr/local/bin/trade-mock
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/trade-mock"]
+
 FROM source AS build
 RUN mkdir -p /out \
     && go build -mod=readonly -trimpath -o /out/trade-ingest ./cmd/ingest \

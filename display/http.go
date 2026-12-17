@@ -2,7 +2,9 @@ package display
 
 import (
 	"context"
+	"embed"
 	"encoding/json"
+	"io/fs"
 	"log"
 	"net/http"
 	"strconv"
@@ -12,10 +14,18 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
+//go:embed web
+var webFiles embed.FS
+
 func NewHandler(store *Store, metrics *prometheus.Registry) http.Handler {
+	page, err := fs.Sub(webFiles, "web")
+	if err != nil {
+		panic(err)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/reminders", store.serveReminders)
 	mux.Handle("GET /metrics", promhttp.HandlerFor(metrics, promhttp.HandlerOpts{}))
+	mux.Handle("GET /", http.FileServerFS(page))
 	return mux
 }
 

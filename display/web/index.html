@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>成交提醒 · 成交推送</title>
+  <link rel="stylesheet" href="./display.css">
+  <script src="./reminders.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        成交推送
+      </a>
+      <div class="toolbar">
+        <span id="connection" class="connection" data-state="loading" role="status">连接中</span>
+        <label class="switch-label">
+          <input id="auto-refresh" class="switch" type="checkbox" role="switch" checked>
+          自动刷新
+        </label>
+        <button id="refresh" class="button button-top" type="button"><span aria-hidden="true">↻</span> 刷新</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell main">
+    <div class="page-heading">
+      <h1>成交提醒</h1>
+      <span id="updated" class="updated" hidden></span>
+    </div>
+
+    <form id="filters" class="card filters" aria-label="筛选提醒">
+      <label class="field">
+        <span>交易日</span>
+        <input id="busi-date" name="busi_date" type="date">
+      </label>
+      <label class="field order-field">
+        <span>委托号</span>
+        <input id="entrust-no" name="entrust_no" type="search" placeholder="输入委托号" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="filter-actions">
+        <button class="button button-primary" type="submit">查询</button>
+        <button id="clear" class="button" type="button">清空</button>
+      </div>
+    </form>
+
+    <div class="columns">
+      <section class="card list-card" aria-labelledby="list-title">
+        <header class="card-heading">
+          <h2 id="list-title">提醒列表</h2>
+          <span id="count" class="muted"></span>
+        </header>
+        <p id="list-error" class="notice" role="status" hidden>查询失败，请刷新重试。</p>
+        <div class="table-wrap">
+          <table aria-labelledby="list-title">
+            <thead>
+              <tr>
+                <th scope="col">委托号</th>
+                <th scope="col">类型</th>
+                <th scope="col" class="date-column">交易日</th>
+                <th scope="col">入库时间</th>
+              </tr>
+            </thead>
+            <tbody id="reminders" aria-busy="true">
+              <tr><td class="list-state" colspan="4">正在查询提醒…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <footer class="pager" aria-label="提醒分页">
+          <span id="page" class="muted">第 1 页</span>
+          <div class="pager-actions">
+            <button id="previous" class="button button-small" type="button" disabled>上一页</button>
+            <button id="next" class="button button-small" type="button" disabled>下一页</button>
+          </div>
+        </footer>
+      </section>
+
+      <aside id="detail" class="card detail-card" aria-labelledby="detail-title">
+        <header class="card-heading"><h2 id="detail-title">提醒正文</h2></header>
+        <p id="detail-empty" class="detail-empty muted">选择一条提醒查看正文</p>
+        <div id="detail-content" class="detail-content" hidden>
+          <dl class="detail-meta">
+            <div><dt>委托号</dt><dd id="detail-order" class="mono"></dd></div>
+            <div><dt>客户号</dt><dd id="detail-client" class="mono"></dd></div>
+            <div><dt>交易日</dt><dd id="detail-date"></dd></div>
+            <div><dt>入库时间（北京时间）</dt><dd id="detail-stored"></dd></div>
+          </dl>
+          <pre id="detail-body" class="message"></pre>
+        </div>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

@@ -18,7 +18,7 @@ func runKafkaAggregate(
 	config aggregate.PipelineConfig,
 	outputTopic string,
 ) error {
-	writer := kafkautil.NewSyncWriter(group.Brokers, outputTopic)
+	writer := kafkautil.NewRetryWriter(ctx, group.Brokers, outputTopic)
 	defer writer.Close()
 
 	handle := func(partitionCtx context.Context, reader *kafka.Reader, commit func(int64) error) error {
@@ -26,7 +26,7 @@ func runKafkaAggregate(
 			return kafkautil.ReadPartition(ctx, reader, input)
 		}
 		publish := func(ctx context.Context, records []protocol.Record, reminders map[aggregate.EntrustKey]string) error {
-			if err := writeReminders(ctx, writer, reminders); err != nil {
+			if err := writeReminders(ctx, writer, records, reminders); err != nil {
 				return err
 			}
 			if err := ctx.Err(); err != nil {
@@ -39,7 +39,12 @@ func runKafkaAggregate(
 	return kafkautil.RunGroup(ctx, group, readerQueue, handle)
 }
 
-func writeReminders(ctx context.Context, writer *kafka.Writer, reminders map[aggregate.EntrustKey]string) error {
+func writeReminders(
+	ctx context.Context,
+	writer *kafkautil.RetryWriter,
+	records []protocol.Record,
+	reminders map[aggregate.EntrustKey]string,
+) error {
 	messages := make([]kafka.Message, 0, len(reminders))
 	for key, body := range reminders {
 		event := protocol.ReminderEvent{
@@ -57,8 +62,5 @@ func writeReminders(ctx context.Context, writer *kafka.Writer, reminders map[agg
 			Value: value,
 		})
 	}
-	if err := writer.WriteMessages(ctx, messages...); err != nil {
-		return fmt.Errorf("写入提醒 Topic: %w", err)
-	}
-	return nil
+	return writer.SendBatch(ctx, records, messages...)
 }

@@ -20,7 +20,7 @@ func runKafkaIngest(
 	readerQueue int,
 	internalTopic string,
 ) error {
-	writer := kafkautil.NewSyncWriter(group.Brokers, internalTopic)
+	writer := kafkautil.NewRetryWriter(ctx, group.Brokers, internalTopic)
 	defer writer.Close()
 
 	handoff := func(ctx context.Context, records []protocol.Record) error {
@@ -32,10 +32,7 @@ func runKafkaIngest(
 			}
 			messages = append(messages, kafka.Message{Key: key, Value: record.Value})
 		}
-		if err := writer.WriteMessages(ctx, messages...); err != nil {
-			return fmt.Errorf("写入内部成交 Topic: %w", err)
-		}
-		return nil
+		return writer.SendBatch(ctx, records, messages...)
 	}
 
 	return ingest.Run(ctx, group, batchWait, batchSize, readerQueue, handoff)

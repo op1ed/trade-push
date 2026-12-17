@@ -12,7 +12,7 @@ import (
 	"trade-push/protocol"
 )
 
-// Handoff 接收同一分区的一批消息。返回 nil 表示下游已确认接收整批。
+// Handoff 发送同一分区的一批消息并处理失败项，返回 nil 表示可以提交本批 Offset。
 // 不同分区可并发调用。实现需要在 ctx 取消后及时返回。
 type Handoff func(ctx context.Context, batch []protocol.Record) error
 
@@ -59,7 +59,7 @@ func consumePartition(
 			return err
 		}
 
-		// 等待下游确认期间，Reader 仍可向自己的队列预读。
+		// 等待本批首发和失败分流期间，Reader 仍可向自己的队列预读。
 		nextOffset := batch[len(batch)-1].Offset + 1
 		if err := handoff(ctx, batch); err != nil {
 			return fmt.Errorf("交接批次: %w", err)

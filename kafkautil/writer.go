@@ -44,9 +44,10 @@ type RetryWriter struct {
 	done             chan struct{}
 	stats            *monitor.Delivery
 	trackPublishTime bool
+	onConfirmed      func(context.Context, []kafka.Message) error
 }
 
-func NewRetryWriter(ctx context.Context, brokers []string, topic string, registry *prometheus.Registry, stage string) *RetryWriter {
+func NewRetryWriter(ctx context.Context, brokers []string, topic string, registry *prometheus.Registry, stage string, onConfirmed func(context.Context, []kafka.Message) error) *RetryWriter {
 	first := NewSyncWriter(brokers, topic)
 	first.MaxAttempts = 1
 
@@ -60,6 +61,7 @@ func NewRetryWriter(ctx context.Context, brokers []string, topic string, registr
 		done:             make(chan struct{}),
 		stats:            monitor.NewDelivery(registry, stage, func() int { return len(queue) }, cap(queue)),
 		trackPublishTime: stage == "publish",
+		onConfirmed:      onConfirmed,
 	}
 	go writer.runRetries(retryCtx)
 	return writer
@@ -70,7 +72,7 @@ func NewRetryWriter(ctx context.Context, brokers []string, topic string, registr
 func (w *RetryWriter) SendBatch(ctx context.Context, records []protocol.Record, messages ...kafka.Message) error {
 	w.stats.Start(len(messages))
 	err := w.first.WriteMessages(ctx, messages...)
-	failed, cause := w.recordResults("first", messages, err)
+	failed, cause := w.recordResults(ctx, "first", messages, err)
 	if err == nil {
 		return nil
 	}
@@ -110,9 +112,12 @@ func (w *RetryWriter) runRetries(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case batch := <-w.queue:
+		case batch, ok := <-w.queue:
+			if !ok {
+				return
+			}
 			err := w.retry.WriteMessages(ctx, batch.messages...)
-			failed, cause := w.recordResults("retry", batch.messages, err)
+			failed, cause := w.recordResults(ctx, "retry", batch.messages, err)
 			if len(failed) > 0 {
 				reason := "retry_failed"
 				if ctx.Err() != nil {
@@ -123,6 +128,16 @@ func (w *RetryWriter) runRetries(ctx context.Context) {
 					w.retry.Topic, batch.source, len(failed), cause)
 			}
 		}
+	}
+}
+
+// Drain 等待后台重试。调用前需先结束所有 SendBatch 调用。
+func (w *RetryWriter) Drain(ctx context.Context) {
+	close(w.queue)
+	select {
+	case <-w.done:
+	case <-ctx.Done():
+		w.stop()
 	}
 }
 
@@ -141,13 +156,14 @@ func (w *RetryWriter) Close() {
 	w.retry.Close()
 }
 
-func (w *RetryWriter) recordResults(attempt string, messages []kafka.Message, err error) ([]kafka.Message, error) {
+func (w *RetryWriter) recordResults(ctx context.Context, attempt string, messages []kafka.Message, err error) ([]kafka.Message, error) {
 	confirmedAt := time.Now()
 	if err == nil {
 		for _, message := range messages {
 			w.observeConfirmation(message, confirmedAt)
 		}
 		w.confirm(attempt, len(messages))
+		w.afterConfirmation(ctx, messages)
 		return nil, nil
 	}
 
@@ -158,11 +174,14 @@ func (w *RetryWriter) recordResults(attempt string, messages []kafka.Message, er
 		return messages, err
 	}
 
-	var failed []kafka.Message
+	var failed, confirmed []kafka.Message
 	var firstErr error
 	for index, outcome := range outcomes {
 		if outcome == nil {
 			w.observeConfirmation(messages[index], confirmedAt)
+			if w.onConfirmed != nil {
+				confirmed = append(confirmed, messages[index])
+			}
 			continue
 		}
 		w.stats.Results.WithLabelValues(attempt, writeResult(outcome)).Inc()
@@ -172,7 +191,16 @@ func (w *RetryWriter) recordResults(attempt string, messages []kafka.Message, er
 		}
 	}
 	w.confirm(attempt, len(messages)-len(failed))
+	w.afterConfirmation(ctx, confirmed)
 	return failed, firstErr
+}
+
+func (w *RetryWriter) afterConfirmation(ctx context.Context, messages []kafka.Message) {
+	if len(messages) > 0 && w.onConfirmed != nil && ctx.Err() == nil {
+		if err := w.onConfirmed(ctx, messages); err != nil {
+			log.Printf("Kafka 已确认，成交备份清理失败 topic=%s 提醒数=%d 错误=%v", w.first.Topic, len(messages), err)
+		}
+	}
 }
 
 func (w *RetryWriter) observeConfirmation(message kafka.Message, confirmedAt time.Time) {

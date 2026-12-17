@@ -14,6 +14,7 @@ import (
 type Reminder struct {
 	Body       string
 	IngestedAt time.Time
+	Backups    []protocol.Backup
 }
 
 // PublishBatch 处理一批提醒。records 保留这批成交的原始投递位置。
@@ -69,7 +70,7 @@ func buildBatchReminders(records []protocol.Record, metrics *monitor.Aggregate) 
 			metrics.Generated.WithLabelValues("error").Add(float64(len(groups)))
 			return nil, err
 		}
-		reminders[key] = Reminder{Body: body, IngestedAt: group.ingestedAt}
+		reminders[key] = Reminder{Body: body, IngestedAt: group.ingestedAt, Backups: group.backups}
 		effective += len(group.deals)
 	}
 	now := time.Now()

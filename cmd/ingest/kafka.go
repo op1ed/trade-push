@@ -23,7 +23,7 @@ func runKafkaIngest(
 	internalTopic string,
 	registry *prometheus.Registry,
 ) error {
-	writer := kafkautil.NewRetryWriter(ctx, group.Brokers, internalTopic, registry, "dispatch")
+	writer := kafkautil.NewRetryWriter(ctx, group.Brokers, internalTopic, registry, "dispatch", nil)
 	defer writer.Close()
 
 	handoff := func(ctx context.Context, records []protocol.Record) error {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/segmentio/kafka-go"
@@ -21,7 +20,7 @@ func runKafkaAggregate(
 	outputTopic string,
 	registry *prometheus.Registry,
 ) error {
-	writer := kafkautil.NewRetryWriter(ctx, group.Brokers, outputTopic, registry, "publish")
+	writer := kafkautil.NewRetryWriter(ctx, group.Brokers, outputTopic, registry, "publish", nil)
 	defer writer.Close()
 	metrics := monitor.NewAggregate(registry)
 
@@ -30,7 +29,7 @@ func runKafkaAggregate(
 			return kafkautil.ReadPartition(ctx, reader, input)
 		}
 		publish := func(ctx context.Context, records []protocol.Record, reminders map[aggregate.EntrustKey]aggregate.Reminder) error {
-			if err := writeReminders(ctx, writer, records, reminders); err != nil {
+			if err := aggregate.WriteReminders(ctx, writer, records, reminders); err != nil {
 				return err
 			}
 			if err := ctx.Err(); err != nil {
@@ -41,31 +40,4 @@ func runKafkaAggregate(
 		return aggregate.RunPipeline(partitionCtx, config, read, publish, metrics)
 	}
 	return kafkautil.RunGroup(ctx, group, readerQueue, handle)
-}
-
-func writeReminders(
-	ctx context.Context,
-	writer *kafkautil.RetryWriter,
-	records []protocol.Record,
-	reminders map[aggregate.EntrustKey]aggregate.Reminder,
-) error {
-	messages := make([]kafka.Message, 0, len(reminders))
-	for key, reminder := range reminders {
-		event := protocol.ReminderEvent{
-			BusiDate:  key.BusiDate,
-			ClientID:  key.ClientID,
-			EntrustNo: key.EntrustNo,
-			Body:      reminder.Body,
-		}
-		value, err := event.Encode()
-		if err != nil {
-			return fmt.Errorf("编码提醒: %w", err)
-		}
-		messages = append(messages, kafka.Message{
-			Key:     []byte(key.BusiDate + ":" + key.EntrustNo),
-			Value:   value,
-			Headers: kafkautil.IngestTimeHeaders(reminder.IngestedAt),
-		})
-	}
-	return writer.SendBatch(ctx, records, messages...)
 }

@@ -15,6 +15,9 @@ const (
 	commitRetryDelay = 200 * time.Millisecond
 )
 
+// ErrCommitRetriesExhausted 表示可重试的 Offset 提交错误已达到尝试上限。
+var ErrCommitRetriesExhausted = errors.New("Offset 提交重试耗尽")
+
 // PartitionHandler 处理一个分区。失去分区归属时 ctx 会结束。
 // commit 接收下一条要消费的 Offset，由处理函数在本批处理完成后调用。
 type PartitionHandler func(ctx context.Context, reader *kafka.Reader, commit func(nextOffset int64) error) error
@@ -102,14 +105,20 @@ func commitOffset(ctx context.Context, generation *kafka.Generation, topic strin
 		if err == nil {
 			return nil
 		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if errors.Is(err, kafka.RebalanceInProgress) ||
 			errors.Is(err, kafka.IllegalGeneration) ||
 			errors.Is(err, kafka.UnknownMemberId) ||
 			errors.Is(err, kafka.NotCoordinatorForGroup) {
 			return kafka.ErrGenerationEnded
 		}
-		if attempt == commitAttempts || !retryableCommitError(err) {
+		if !retryableCommitError(err) {
 			return fmt.Errorf("提交 Offset %d 失败（尝试 %d 次）: %w", nextOffset, attempt, err)
+		}
+		if attempt == commitAttempts {
+			return fmt.Errorf("%w（Offset %d，尝试 %d 次）: %w", ErrCommitRetriesExhausted, nextOffset, attempt, err)
 		}
 
 		timer := time.NewTimer(commitRetryDelay)

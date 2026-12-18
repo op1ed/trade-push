@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -68,7 +69,11 @@ func consumePartition(
 			return fmt.Errorf("交接批次: %w", err)
 		}
 		if err := commit(nextOffset); err != nil {
-			return err
+			if !errors.Is(err, kafkautil.ErrCommitRetriesExhausted) {
+				return err
+			}
+			// 本批已交接。同一分区下一批提交成功时会一并推进进度。
+			log.Printf("上游 Offset 暂未确认，继续消费 topic=%s partition=%d 错误=%v", batch[0].Topic, batch[0].Partition, err)
 		}
 	}
 }
